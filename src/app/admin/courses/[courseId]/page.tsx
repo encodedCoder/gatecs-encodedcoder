@@ -253,14 +253,27 @@ export default function EditCoursePage() {
             </div>
           </div>
         ) : (
-          <div className="flex items-start justify-between">
-            <div>
-              <h1 className="text-xl font-bold">{course.title}</h1>
-              <p className="text-sm text-[var(--color-muted-foreground)] mt-1">
-                {course.description}
-              </p>
+          <div className="flex items-start justify-between gap-4">
+            <div className="flex items-start gap-4">
+              {course.thumbnail ? (
+                <img 
+                  src={course.thumbnail} 
+                  alt="Thumbnail preview" 
+                  className="w-24 h-16 object-cover rounded shadow-sm shrink-0 border border-[var(--color-border)]" 
+                />
+              ) : (
+                <div className="w-24 h-16 bg-[var(--color-muted)] rounded flex items-center justify-center shrink-0 border border-[var(--color-border)]">
+                   <span className="text-[var(--color-muted-foreground)] text-xs font-medium tracking-wide">No Image</span>
+                </div>
+              )}
+              <div>
+                <h1 className="text-xl font-bold">{course.title}</h1>
+                <p className="text-sm text-[var(--color-muted-foreground)] mt-1">
+                  {course.description}
+                </p>
+              </div>
             </div>
-            <button onClick={() => setEditing(true)} className="btn btn-ghost btn-sm">
+            <button onClick={() => setEditing(true)} className="btn btn-ghost btn-sm shrink-0">
               <Pencil size={14} /> Edit
             </button>
           </div>
