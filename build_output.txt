@@ -1,0 +1,24 @@
+
+> gatecs@0.1.0 build
+> next build
+
+Γû▓ Next.js 16.2.1 (Turbopack)
+- Environments: .env.local
+
+  Creating an optimized production build ...
+Γ£ô Compiled successfully in 3.7s
+  Running TypeScript ...
+Failed to type check.
+
+./src/lib/auth.ts:19:10
+Type error: Conversion of type 'AdapterUser & User' to type 'Record<string, unknown>' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.
+  Index signature for type 'string' is missing in type 'AdapterUser & User'.
+
+  17 |       if (session.user) {
+  18 |         session.user.id = user.id;
+> 19 |         (session.user as Record<string, unknown>).role = isAdmin(user.email)
+     |          ^
+  20 |           ? "admin"
+  21 |           : "user";
+  22 |       }
+Next.js build worker exited with code: 1 and signal: null
