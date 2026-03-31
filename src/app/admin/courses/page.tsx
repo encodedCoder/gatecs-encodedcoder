@@ -3,7 +3,8 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Pencil, Trash2, Eye, EyeOff, PlusCircle, ArrowLeft } from "lucide-react";
+import { Pencil, Trash2, Eye, EyeOff, PlusCircle, ArrowLeft, ArrowUp, ArrowDown } from "lucide-react";
+import { DropdownMenu, DropdownMenuItem } from "@/components/ui/DropdownMenu";
 
 export default function AdminCoursesPage() {
   const [courses, setCourses] = useState<any[]>([]);
@@ -37,6 +38,9 @@ export default function AdminCoursesPage() {
   };
 
   const togglePublish = async (courseId: string, isPublished: boolean) => {
+    const action = isPublished ? "unpublish" : "publish";
+    if (!confirm(`Are you sure you want to ${action} this course?`)) return;
+
     try {
       await fetch(`/api/courses/${courseId}`, {
         method: "PUT",
@@ -46,6 +50,34 @@ export default function AdminCoursesPage() {
       fetchCourses();
     } catch {
       alert("Failed to update course");
+    }
+  };
+
+  const moveCourse = async (courseId: string, direction: "up" | "down") => {
+    const currentIndex = courses.findIndex((c) => c._id === courseId);
+    if (currentIndex === -1) return;
+    if (direction === "up" && currentIndex === 0) return;
+    if (direction === "down" && currentIndex === courses.length - 1) return;
+
+    const newCourses = [...courses];
+    const targetIndex = direction === "up" ? currentIndex - 1 : currentIndex + 1;
+
+    // Swap
+    const temp = newCourses[currentIndex];
+    newCourses[currentIndex] = newCourses[targetIndex];
+    newCourses[targetIndex] = temp;
+
+    setCourses(newCourses); // optimistic
+
+    try {
+      await fetch("/api/courses/reorder", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ orderedIds: newCourses.map((c) => c._id) }),
+      });
+      fetchCourses();
+    } catch {
+      alert("Failed to reorder courses");
     }
   };
 
@@ -84,7 +116,7 @@ export default function AdminCoursesPage() {
           {courses.map((course) => (
             <div
               key={course._id}
-              className="card p-4 flex items-center justify-between gap-4"
+              className="card overflow-visible p-4 flex items-center justify-between gap-4"
             >
               {course.thumbnail ? (
                 <img 
@@ -116,26 +148,41 @@ export default function AdminCoursesPage() {
               </div>
               <div className="flex items-center gap-1 shrink-0">
                 <button
-                  onClick={() => togglePublish(course._id, course.isPublished)}
-                  className="btn btn-ghost p-2"
-                  title={course.isPublished ? "Unpublish" : "Publish"}
+                  onClick={() => moveCourse(course._id, "up")}
+                  className="btn btn-ghost p-2 text-[var(--color-muted-foreground)] hover:text-[var(--color-foreground)]"
+                  title="Move course up"
                 >
-                  {course.isPublished ? <EyeOff size={14} /> : <Eye size={14} />}
+                  <ArrowUp size={14} />
                 </button>
                 <button
-                  onClick={() => router.push(`/admin/courses/${course._id}`)}
-                  className="btn btn-ghost p-2"
-                  title="Edit course"
+                  onClick={() => moveCourse(course._id, "down")}
+                  className="btn btn-ghost p-2 text-[var(--color-muted-foreground)] hover:text-[var(--color-foreground)]"
+                  title="Move course down"
                 >
-                  <Pencil size={14} />
+                  <ArrowDown size={14} />
                 </button>
-                <button
-                  onClick={() => handleDelete(course._id, course.title)}
-                  className="btn btn-ghost p-2 text-[var(--color-destructive)]"
-                  title="Delete course"
-                >
-                  <Trash2 size={14} />
-                </button>
+                <div className="w-px h-6 bg-[var(--color-border)] mx-1" />
+                <DropdownMenu>
+                  <DropdownMenuItem onClick={() => router.push(`/admin/courses/${course._id}`)}>
+                    <Pencil size={14} className="text-[var(--color-muted-foreground)]" />
+                    <span>Edit</span>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => togglePublish(course._id, course.isPublished)}>
+                    {course.isPublished ? (
+                      <EyeOff size={14} className="text-[var(--color-muted-foreground)]" />
+                    ) : (
+                      <Eye size={14} className="text-[var(--color-muted-foreground)]" />
+                    )}
+                    <span>{course.isPublished ? "Unpublish" : "Publish"}</span>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem 
+                    onClick={() => handleDelete(course._id, course.title)} 
+                    destructive
+                  >
+                    <Trash2 size={14} />
+                    <span>Delete</span>
+                  </DropdownMenuItem>
+                </DropdownMenu>
               </div>
             </div>
           ))}

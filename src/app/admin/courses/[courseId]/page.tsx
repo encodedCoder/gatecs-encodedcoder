@@ -15,6 +15,8 @@ import {
   ChevronDown,
   ChevronRight,
   Upload,
+  ArrowUp,
+  ArrowDown,
 } from "lucide-react";
 
 interface Lecture {
@@ -59,6 +61,14 @@ export default function EditCoursePage() {
   // New lecture
   const [addingLecture, setAddingLecture] = useState<string | null>(null);
   const [lectureForm, setLectureForm] = useState({
+    title: "",
+    type: "video" as "video" | "markdown",
+    youtubeUrl: "",
+    markdownContent: "",
+  });
+
+  const [editingLecture, setEditingLecture] = useState<string | null>(null);
+  const [editLectureForm, setEditLectureForm] = useState({
     title: "",
     type: "video" as "video" | "markdown",
     youtubeUrl: "",
@@ -173,6 +183,86 @@ export default function EditCoursePage() {
       fetchCourse();
     } catch {
       alert("Failed to delete");
+    }
+  };
+
+  const moveSection = async (sectionId: string, direction: "up" | "down") => {
+    if (!course) return;
+    const currentIndex = course.sections.findIndex((s) => s._id === sectionId);
+    if (currentIndex === -1) return;
+    if (direction === "up" && currentIndex === 0) return;
+    if (direction === "down" && currentIndex === course.sections.length - 1) return;
+
+    const newSections = [...course.sections];
+    const targetIndex = direction === "up" ? currentIndex - 1 : currentIndex + 1;
+    
+    // Swap
+    const temp = newSections[currentIndex];
+    newSections[currentIndex] = newSections[targetIndex];
+    newSections[targetIndex] = temp;
+
+    setCourse({ ...course, sections: newSections }); // optimistic
+
+    try {
+      await fetch("/api/sections/reorder", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ orderedIds: newSections.map((s) => s._id) }),
+      });
+      fetchCourse();
+    } catch {
+      alert("Failed to reorder sections");
+    }
+  };
+
+  const moveLecture = async (sectionId: string, lectureId: string, direction: "up" | "down") => {
+    if (!course) return;
+    const section = course.sections.find((s) => s._id === sectionId);
+    if (!section) return;
+
+    const currentIndex = section.lectures.findIndex((l) => l._id === lectureId);
+    if (currentIndex === -1) return;
+    if (direction === "up" && currentIndex === 0) return;
+    if (direction === "down" && currentIndex === section.lectures.length - 1) return;
+
+    const newLectures = [...section.lectures];
+    const targetIndex = direction === "up" ? currentIndex - 1 : currentIndex + 1;
+
+    // Swap
+    const temp = newLectures[currentIndex];
+    newLectures[currentIndex] = newLectures[targetIndex];
+    newLectures[targetIndex] = temp;
+
+    const newSections = course.sections.map((s) => 
+      s._id === sectionId ? { ...s, lectures: newLectures } : s
+    );
+    setCourse({ ...course, sections: newSections }); // optimistic
+
+    try {
+      await fetch("/api/lectures/reorder", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ orderedIds: newLectures.map((l) => l._id) }),
+      });
+      fetchCourse();
+    } catch {
+      alert("Failed to reorder lectures");
+    }
+  };
+
+  const saveLecture = async (lectureId: string) => {
+    try {
+      const res = await fetch(`/api/lectures/${lectureId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(editLectureForm),
+      });
+      if (res.ok) {
+        setEditingLecture(null);
+        fetchCourse();
+      }
+    } catch {
+      alert("Failed to save lecture");
     }
   };
 
@@ -307,6 +397,20 @@ export default function EditCoursePage() {
               </button>
               <div className="flex items-center gap-1">
                 <button
+                  onClick={() => moveSection(section._id, "up")}
+                  className="btn btn-ghost p-1.5 text-[var(--color-muted-foreground)] hover:text-[var(--color-foreground)]"
+                  title="Move section up"
+                >
+                  <ArrowUp size={14} />
+                </button>
+                <button
+                  onClick={() => moveSection(section._id, "down")}
+                  className="btn btn-ghost p-1.5 text-[var(--color-muted-foreground)] hover:text-[var(--color-foreground)]"
+                  title="Move section down"
+                >
+                  <ArrowDown size={14} />
+                </button>
+                <button
                   onClick={() => {
                     setAddingLecture(addingLecture === section._id ? null : section._id);
                     setLectureForm({ title: "", type: "video", youtubeUrl: "", markdownContent: "" });
@@ -329,26 +433,120 @@ export default function EditCoursePage() {
             {expanded.has(section._id) && (
               <div className="p-2">
                 {section.lectures.map((lecture) => (
-                  <div
-                    key={lecture._id}
-                    className="flex items-center gap-2 px-3 py-2 rounded-md hover:bg-[var(--color-muted)] group"
-                  >
-                    <GripVertical size={12} className="text-[var(--color-muted-foreground)]" />
-                    {lecture.type === "video" ? (
-                      <PlayCircle size={14} className="text-[var(--color-primary)]" />
+                  <div key={lecture._id} className="flex flex-col">
+                    {editingLecture === lecture._id ? (
+                      <div className="mt-2 p-3 bg-[var(--color-muted)] rounded-lg space-y-3 mb-2">
+                        <input
+                          type="text"
+                          value={editLectureForm.title}
+                          onChange={(e) =>
+                            setEditLectureForm({ ...editLectureForm, title: e.target.value })
+                          }
+                          className="input"
+                          placeholder="Lecture title"
+                        />
+                        <select
+                          value={editLectureForm.type}
+                          onChange={(e) =>
+                            setEditLectureForm({
+                              ...editLectureForm,
+                              type: e.target.value as "video" | "markdown",
+                            })
+                          }
+                          className="input"
+                        >
+                          <option value="video">Video (YouTube)</option>
+                          <option value="markdown">Markdown</option>
+                        </select>
+                        {editLectureForm.type === "video" ? (
+                          <input
+                            type="url"
+                            value={editLectureForm.youtubeUrl}
+                            onChange={(e) =>
+                              setEditLectureForm({ ...editLectureForm, youtubeUrl: e.target.value })
+                            }
+                            className="input"
+                            placeholder="YouTube URL"
+                          />
+                        ) : (
+                          <textarea
+                            value={editLectureForm.markdownContent}
+                            onChange={(e) =>
+                              setEditLectureForm({ ...editLectureForm, markdownContent: e.target.value })
+                            }
+                            className="textarea"
+                            placeholder="Markdown content..."
+                            rows={6}
+                          />
+                        )}
+                        <div className="flex gap-2">
+                          <button
+                            onClick={() => saveLecture(lecture._id)}
+                            className="btn btn-primary btn-sm"
+                          >
+                            Save Changes
+                          </button>
+                          <button
+                            onClick={() => setEditingLecture(null)}
+                            className="btn btn-secondary btn-sm"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      </div>
                     ) : (
-                      <FileText size={14} className="text-[var(--color-accent)]" />
+                      <div className="flex items-center gap-2 px-3 py-2 rounded-md hover:bg-[var(--color-muted)] group">
+                        <GripVertical size={12} className="text-[var(--color-muted-foreground)]" />
+                        {lecture.type === "video" ? (
+                          <PlayCircle size={14} className="text-[var(--color-primary)]" />
+                        ) : (
+                          <FileText size={14} className="text-[var(--color-accent)]" />
+                        )}
+                        <span className="text-sm flex-1">{lecture.title}</span>
+                        <span className="text-xs text-[var(--color-muted-foreground)]">
+                          {lecture.type}
+                        </span>
+                        
+                        <div className="flex items-center gap-1">
+                          <button
+                            onClick={() => moveLecture(section._id, lecture._id, "up")}
+                            className="btn btn-ghost p-1 opacity-0 group-hover:opacity-100"
+                            title="Move up"
+                          >
+                            <ArrowUp size={12} />
+                          </button>
+                          <button
+                            onClick={() => moveLecture(section._id, lecture._id, "down")}
+                            className="btn btn-ghost p-1 opacity-0 group-hover:opacity-100"
+                            title="Move down"
+                          >
+                            <ArrowDown size={12} />
+                          </button>
+                          <button
+                            onClick={() => {
+                              setEditingLecture(lecture._id);
+                              setEditLectureForm({
+                                title: lecture.title,
+                                type: lecture.type,
+                                youtubeUrl: lecture.youtubeUrl || "",
+                                markdownContent: lecture.markdownContent || "",
+                              });
+                            }}
+                            className="btn btn-ghost p-1 opacity-0 group-hover:opacity-100 hover:text-[var(--color-primary)]"
+                            title="Edit lecture"
+                          >
+                            <Pencil size={12} />
+                          </button>
+                          <button
+                            onClick={() => deleteLecture(lecture._id)}
+                            className="btn btn-ghost p-1 opacity-0 group-hover:opacity-100 text-[var(--color-destructive)]"
+                            title="Delete lecture"
+                          >
+                            <Trash2 size={12} />
+                          </button>
+                        </div>
+                      </div>
                     )}
-                    <span className="text-sm flex-1">{lecture.title}</span>
-                    <span className="text-xs text-[var(--color-muted-foreground)]">
-                      {lecture.type}
-                    </span>
-                    <button
-                      onClick={() => deleteLecture(lecture._id)}
-                      className="btn btn-ghost p-1 opacity-0 group-hover:opacity-100 text-[var(--color-destructive)]"
-                    >
-                      <Trash2 size={12} />
-                    </button>
                   </div>
                 ))}
 
